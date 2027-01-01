@@ -203,9 +203,23 @@ async function firstYear(title,artist){
   const c=new AbortController(),tm=setTimeout(()=>c.abort(),6000);
   try{
     const r=await fetch('https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=10&query='+encodeURIComponent('releasegroup:"'+t+'" AND artist:"'+clean(artist)+'"'),{signal:c.signal});
+    if(!r.ok)throw new Error(r.status);
     const ys=((await r.json())['release-groups']||[]).filter(g=>norm(g.title)===norm(t)&&g['primary-type']!=='Single').map(g=>+(g['first-release-date']||'').slice(0,4)).filter(Boolean);
-    return ys.length?Math.min(...ys):null;
-  }catch(e){return null}finally{clearTimeout(tm)}
+    return ys.length?Math.min(...ys):0;   // 0: answered, no match
+  }finally{clearTimeout(tm)}
+}
+const yearTried=new Set();
+async function fixYear(d){
+  const e=get(d);if(!e||e.yearOk||e.src==='hand'||e.src==='mb'||yearTried.has(e.id))return;
+  yearTried.add(e.id);
+  for(const wait of [0,2000,5000,12000,25000]){   // MusicBrainz often answers "busy"
+    if(wait)await new Promise(r=>setTimeout(r,wait));
+    let y;try{y=await firstYear(e.title,e.artist)}catch(x){continue}
+    const n=get(d);if(!n||n.id!==e.id||n.yearOk)return;
+    put(d,{...n,yearOk:true,year:y&&(!n.year||y<n.year)?y:n.year});
+    if(view.tab==='day'&&view.day===d&&!view.mode&&$('.facts'))$('.facts').textContent=facts(get(d));
+    return;
+  }
 }
 async function apple(q,country){
   const r=await jsonp('https://itunes.apple.com/search?media=music&entity=album&limit=200&lang=en_us&country='+country+'&term='+encodeURIComponent(q));
@@ -282,6 +296,7 @@ function renderDay(){
     <div class="notes"><label for="notes">Notes</label><textarea class="field" id="notes" placeholder="What stood out?">${esc(e.notes)}</textarea></div>
     <div class="links">${safeUrl(e.url)?`<a class="link" style="padding:10px 0" href="${esc(e.url)}" target="_blank" rel="noopener">Open in ${({mb:'MusicBrainz',deezer:'Deezer'})[e.src]||'Apple Music'}</a>`:''}<button class="link" id="edit">Edit details</button><button class="link" id="swap">Change album</button><button class="link" id="del">Delete</button></div></div></article>`;
   bindHead();
+  if(e.tracks.length)fixYear(view.day);
   const d=view.day,upd=p=>put(d,{...get(d),...p});
   const st=$('#stars');
   const show=r=>{st.innerHTML=starSvg(r);st.setAttribute('aria-valuenow',r);st.setAttribute('aria-valuetext',starTxt(r));$('#rt').textContent=starTxt(r)};
@@ -346,8 +361,7 @@ async function loadTracks(d){
     if(!c||c.id!==a.id)return;
     if(tr.length)put(d,{...c,tracks:tr,year:a.year,genre:a.genre});
     else if(msg)msg.textContent='No tracklist for this album.';
-    if(a.src!=='mb')firstYear(a.title,a.artist).then(y=>{const n=get(d);
-      if(y&&n&&n.id===a.id&&n.year===a.year&&(!n.year||y<n.year)){put(d,{...n,year:y});if(view.tab==='day'&&view.day===d&&!view.mode&&$('.facts'))$('.facts').textContent=facts(get(d))}});
+    fixYear(d);
   }catch(x){toast("Couldn't load the tracks.",'Try again',()=>loadTracks(d))}
   if(view.tab==='day'&&view.day===d&&!view.mode){const n=$('#notes'),f=n&&document.activeElement===n,p=f&&n.selectionStart;render();if(f){$('#notes').focus();$('#notes').setSelectionRange(p,p)}}
 }
@@ -370,7 +384,7 @@ function renderForm(e){
       if(k>=0)used.add(k);return {t,ms:k>=0?old[k].ms:0,k}});
     const mv=i=>{if(i==null)return null;const n=tracks.findIndex(t=>t.k===i);return n<0?null:n};
     const cur=e?get(d)||x:{src:'hand',id:'h'+Date.now(),rating:0,notes:'',addedAt:Date.now()};
-    put(d,{...cur,title:$('#f1').value.trim(),artist:$('#f2').value.trim(),year:+$('#f3').value||null,genre:$('#f4').value.trim(),cover:safeUrl($('#f5').value.trim()),
+    put(d,{...cur,title:$('#f1').value.trim(),artist:$('#f2').value.trim(),year:+$('#f3').value||null,yearOk:cur.yearOk||(+$('#f3').value||null)!==(x.year||null),genre:$('#f4').value.trim(),cover:safeUrl($('#f5').value.trim()),
       best:mv(cur.best),worst:mv(cur.worst),tracks:tracks.map(({t,ms})=>({t,ms}))});
     view.mode=null;render();scrollTo(0,0)};
 }
