@@ -69,6 +69,18 @@ a{color:inherit}
 textarea.field{min-height:120px;resize:vertical;display:block}
 
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal button{touch-action:manipulation;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.cal button img{pointer-events:none;-webkit-user-drag:none}
+.cal button.has{cursor:grab}
+.cal button.lifted{opacity:.25}
+.cal button.over{outline:4px solid var(--star);outline-offset:-4px;z-index:2}
+.cal button.over::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 4px var(--star);z-index:3}
+.ghost{position:fixed;z-index:20;pointer-events:none;display:grid;place-items:center;font-weight:600;font-size:28px;background:var(--paper);color:var(--bg);box-shadow:0 14px 34px #000a;transform:scale(1.12)}
+.ghost img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ghost b{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--star);color:var(--bg);font-size:16px;font-weight:700;line-height:1;padding:7px 10px;white-space:nowrap;border-radius:3px}
+.ghost b:empty{display:none}
+body.dragging,body.dragging *{cursor:grabbing!important}
+.hint{color:var(--dim);margin-top:14px}
 .cal .wd{color:var(--dim);font-size:14px;text-align:center;padding-bottom:4px}
 .cal button{position:relative;aspect-ratio:1;min-height:0;width:100%;background:var(--raise);overflow:hidden;font-size:clamp(20px,5vw,42px);font-weight:600;color:var(--paper)}
 .cal button.now{box-shadow:inset 0 0 0 3px var(--star)}
@@ -222,7 +234,7 @@ async function fixYear(d){
   for(const wait of [0,2000,5000,12000,25000]){   // MusicBrainz often answers "busy"
     if(wait)await new Promise(r=>setTimeout(r,wait));
     let y;try{y=await firstYear(e.title,e.artist)}catch(x){continue}
-    const n=get(d);if(!n||n.id!==e.id||n.yearOk)return;
+    d=whereIs(e.id,d);const n=get(d);if(!n||n.id!==e.id||n.yearOk)return;
     put(d,{...n,yearOk:true,year:y&&(!n.year||y<n.year)?y:n.year});
     if(view.tab==='day'&&view.day===d&&!view.mode&&$('.facts'))$('.facts').textContent=facts(get(d));
     return;
@@ -301,7 +313,7 @@ function renderDay(){
     <div><ol class="tracks">${e.tracks.map((t,i)=>`<li><span class="n">${i+1}</span><span class="t">${esc(t.t)}<small>${mmss(t.ms)}</small></span><span>${future(view.day)?'':`<button class="pick best" data-k="best" data-i="${i}" aria-pressed="${e.best===i}" aria-label="Favorite: ${esc(t.t)}">Best</button><button class="pick worst" data-k="worst" data-i="${i}" aria-pressed="${e.worst===i}" aria-label="Worst: ${esc(t.t)}">Worst</button>`}</span></li>`).join('')}</ol>
     ${e.tracks.length?'':`<p class="msg">No tracklist for this album.</p>${e.src!=='hand'?'<button class="link" id="retry">Load tracks again</button>':''}`}
     <div class="notes"><label for="notes">Notes</label><textarea class="field" id="notes" placeholder="What stood out?">${esc(e.notes)}</textarea></div>
-    <div class="links">${safeUrl(e.url)?`<a class="link" style="padding:10px 0" href="${esc(e.url)}" target="_blank" rel="noopener">Open in ${({mb:'MusicBrainz',deezer:'Deezer'})[e.src]||'Apple Music'}</a>`:''}<button class="link" id="edit">Edit details</button><button class="link" id="swap">Change album</button><button class="link" id="del">Delete</button></div></div></article>`;
+    <div class="links">${safeUrl(e.url)?`<a class="link" style="padding:10px 0" href="${esc(e.url)}" target="_blank" rel="noopener">Open in ${({mb:'MusicBrainz',deezer:'Deezer'})[e.src]||'Apple Music'}</a>`:''}<button class="link" id="edit">Edit details</button><button class="link" id="swap">Change album</button><button class="link" id="mv">Move to another day</button><button class="link" id="del">Delete</button></div></div></article>`;
   bindHead();
   if(e.tracks.length)fixYear(view.day);
   const d=view.day,upd=p=>put(d,{...get(d),...p});
@@ -320,6 +332,7 @@ function renderDay(){
   $('#notes').oninput=ev=>upd({notes:ev.target.value});
   $('#edit').onclick=()=>{view.mode='form';render()};
   $('#swap').onclick=()=>{view.mode='search';render();$('#q').focus()};
+  $('#mv').onclick=()=>{view={tab:'cal',day:d,mode:null,move:d};render();scrollTo(0,0)};
   $('#del').onclick=()=>{const old=get(d);put(d,{deleted:true});render();toast('Album deleted.','Undo',()=>{put(d,old);render()})};
   if($('#retry'))$('#retry').onclick=()=>loadTracks(d);
 }
@@ -362,11 +375,12 @@ function choose(a){
   if(old)toast('Album changed.','Undo',()=>{put(d,old);render()});
   loadTracks(d);
 }
+const whereIs=(id,d)=>{const e=get(d);return e&&e.id===id?d:Object.keys(days).find(k=>get(k)&&days[k].id===id)||d};
 async function loadTracks(d){
   const e=get(d);if(!e)return;const a={...e},msg=view.tab==='day'&&view.day===d&&$('.album .msg');
   if(msg)msg.textContent='Loading tracks…';
   try{
-    const tr=await tracksFor(a),c=get(d);
+    const tr=await tracksFor(a);d=whereIs(a.id,d);const c=get(d);
     if(!c||c.id!==a.id)return;
     if(tr.length)put(d,{...c,tracks:tr,year:a.year,genre:a.genre});
     else if(msg)msg.textContent='No tracklist for this album.';
@@ -409,10 +423,64 @@ function renderCal(){
   const {n,s}=stats(),plan=logged().filter(e=>future(e.date)).length,lead=toDate(FIRST).getDay();
   let h=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(w=>`<div class="wd">${w}</div>`).join('')+'<div></div>'.repeat(lead);
   for(let i=1;i<=DAYS;i++){const d=dayIso(i),e=get(d);
-    h+=`<button data-d="${d}" class="${d===today()?'now ':''}${future(d)?'future ':''}${e&&!e.rating?'pending ':''}${e&&!safeUrl(e.cover)?'bare':''}" aria-label="January ${i}${e?': '+esc(e.title)+' by '+esc(e.artist)+', '+(future(d)?'planned':starTxt(e.rating)):future(d)?': plan an album':': add an album'}"><span>${i}</span>${e&&safeUrl(e.cover)?img(e):''}</button>`}
-  $('#main').innerHTML=`<div class="calwrap"><p class="tally">${n} of ${DAYS} albums<br><span>${s?s+(s===1?' day':' days')+' in a row':'No streak yet'}${plan?', '+plan+' planned':''}</span></p><div class="cal">${h}</div></div>`;
-  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{view={tab:'day',day:b.dataset.d,mode:null};render();scrollTo(0,0)});
+    h+=`<button data-d="${d}" class="${d===today()?'now ':''}${future(d)?'future ':''}${e&&!e.rating?'pending ':''}${e&&!safeUrl(e.cover)?'bare ':''}${e?'has':''}" aria-label="January ${i}${e?': '+esc(e.title)+' by '+esc(e.artist)+', '+(future(d)?'planned':starTxt(e.rating)):future(d)?': plan an album':': add an album'}"><span>${i}</span>${e&&safeUrl(e.cover)?img(e):''}</button>`}
+  const mv=view.move&&get(view.move),touch=matchMedia('(pointer:coarse)').matches;
+  $('#main').innerHTML=`<div class="calwrap">${mv?`<p class="tally">Move ${esc(mv.title)} to which day?<br><button class="link" id="nomove" style="font-size:17px;font-weight:400">Cancel</button></p>`:`<p class="tally">${n} of ${DAYS} albums<br><span>${s?s+(s===1?' day':' days')+' in a row':'No streak yet'}${plan?', '+plan+' planned':''}</span></p>`}<div class="cal">${h}</div>${!mv&&logged().length?`<p class="hint">${touch?'Press and hold an album, then drag it':'Drag an album'} to another day to move it. Drop it on another album to swap them.</p>`:''}</div>`;
+  if(mv)$('#nomove').onclick=()=>{view={tab:'day',day:view.move,mode:null};render()};
+  else bindDrag($('.cal'));
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{if(justDragged)return;if(view.move){const f=view.move;view.move=null;move(f,b.dataset.d);render();return}view={tab:'day',day:b.dataset.d,mode:null};render();scrollTo(0,0)});
 }
+/* ---------- moving albums between days ---------- */
+function move(a,b){
+  const A=get(a),B=get(b);if(!A||a===b)return false;
+  if((A.rating&&future(b))||(B&&B.rating&&future(a))){toast("A rated album can't go on a day that hasn't come yet.");return false}
+  put(b,A);put(a,B||{deleted:true});
+  toast(B?'Swapped '+nice(a)+' and '+nice(b)+'.':'Moved to '+nice(b)+'.','Undo',()=>{put(a,A);put(b,B||{deleted:true});render()});
+  return true;
+}
+let drag=null,justDragged=false;
+function bindDrag(cal){
+  cal.oncontextmenu=e=>{if(drag||e.target.closest('.has')&&matchMedia('(pointer:coarse)').matches)e.preventDefault()};
+  cal.ondragstart=e=>e.preventDefault();
+  cal.onpointerdown=e=>{
+    const el=e.target.closest('.has');if(!el||e.button||drag)return;
+    justDragged=false;
+    drag={el,from:el.dataset.d,id:e.pointerId,x:e.clientX,y:e.clientY,touch:e.pointerType!=='mouse',on:false,over:null};
+    if(drag.touch)drag.hold=setTimeout(lift,320);
+  };
+}
+function lift(){
+  const r=drag.el.getBoundingClientRect(),g=document.createElement('div'),i=drag.el.querySelector('img');
+  g.className='ghost';g.style.width=r.width+'px';g.style.height=r.height+'px';g.textContent=num(drag.from);if(i)g.append(i.cloneNode());g.append(document.createElement('b'));
+  drag.dx=drag.x-r.left;drag.dy=drag.y-r.top;drag.g=g;drag.on=true;document.body.append(g);
+  drag.el.classList.add('lifted');document.body.classList.add('dragging');
+  if(drag.touch&&navigator.vibrate)try{navigator.vibrate(12)}catch(x){}
+  drag.scroll=setInterval(()=>{if(!drag)return;const k=drag.y<70?-10:drag.y>innerHeight-100?10:0;if(k){scrollBy(0,k);track()}},16);
+  track();
+}
+function track(){
+  drag.g.style.left=drag.x-drag.dx+'px';drag.g.style.top=drag.y-drag.dy+'px';
+  const t=document.elementFromPoint(drag.x,drag.y),o=t&&t.closest('.cal [data-d]'),n=o&&o!==drag.el?o:null;
+  if(n!==drag.over){if(drag.over)drag.over.classList.remove('over');if(n)n.classList.add('over');drag.over=n;
+    const k=n&&n.dataset.d;drag.g.querySelector('b').textContent=k?(get(k)?'Swap with ':'')+'Jan '+num(k):''}
+}
+function endDrag(drop){
+  if(!drag)return;const d=drag;drag=null;clearTimeout(d.hold);clearInterval(d.scroll);
+  if(!d.on)return;
+  d.g.remove();d.el.classList.remove('lifted');document.body.classList.remove('dragging');
+  justDragged=true;setTimeout(()=>justDragged=false,80);
+  if(drop&&d.over)move(d.from,d.over.dataset.d);
+  if(view.tab==='cal')render();
+}
+addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;
+  const far=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);
+  if(!drag.on){if(drag.touch){if(far>10)endDrag(false);return}if(far<6)return;lift()}
+  drag.x=e.clientX;drag.y=e.clientY;track()});
+addEventListener('pointerup',e=>{if(drag&&e.pointerId===drag.id)endDrag(true)});
+addEventListener('pointercancel',e=>{if(drag&&e.pointerId===drag.id)endDrag(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&drag)endDrag(false)});
+addEventListener('touchmove',e=>{if(drag&&drag.on)e.preventDefault()},{passive:false});
+
 function count(list,f){const m=new Map();list.forEach(e=>{const k=f(e);if(k)m.set(k,(m.get(k)||0)+1)});return [...m]}
 function bars(a){const mx=Math.max(...a.map(x=>x[1]));return a.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${v/mx*100}%"></i><em>${v}</em></div>`).join('')}
 function renderRecap(){
@@ -461,7 +529,7 @@ async function syncNow(){
   busy=false;if(again){again=false;syncNow()}
 }
 function softRender(){ // never pull the page out from under someone typing
-  const a=document.activeElement;if(view.mode||a&&(a.id==='q'||a.id==='notes'))return;render()}
+  const a=document.activeElement;if(drag||view.mode||a&&(a.id==='q'||a.id==='notes'))return;render()}
 function dialog(){
   const D=$('#dlg');
   if(!sb)return toast("Sync couldn't load. Reload the page to try again. Your log is saved on this device.");
