@@ -171,19 +171,33 @@ function jsonp(url){return new Promise((ok,no)=>{
   s.src=url+'&callback='+cb;document.head.append(s);
 })}
 const art=(u,n)=>safeUrl(u).replace(/\/\d+x\d+bb\./,'/'+n+'x'+n+'bb.');
+/* Stores list singles and EPs as albums. Full albums come first; results that
+   match every word typed beat loose matches; store order breaks ties. */
+const SHOW=25;
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+function kindOf(title){
+  if(/[-–(\[]\s*single\s*[)\]]?\s*$/i.test(title))return 'Single';
+  if(/[-–(\[]\s*ep\s*[)\]]?\s*$/i.test(title)||/\sEP$/.test(title))return 'EP';
+  return 'Album';
+}
+function rank(q,list){
+  const words=norm(q).split(' ').filter(Boolean),seen=new Set();
+  const score=a=>{const h=' '+norm(a.artist+' '+a.title),m=words.every(w=>h.includes(' '+w));
+    return a.kind==='Album'&&!(a.n&&a.n<=3)?(m?0:2):a.kind==='Album'?(m?1:4):a.kind==='EP'?(m?1:4):(m?3:5)};
+  return list.map((a,i)=>({a,i,s:score(a)})).sort((x,y)=>x.s-y.s||x.i-y.i).map(x=>x.a)
+    .filter(a=>{const k=norm(a.title)+'|'+norm(a.artist)+'|'+(a.n||'');return !seen.has(k)&&seen.add(k)}).slice(0,SHOW);
+}
 async function apple(q,country){
-  const r=await jsonp('https://itunes.apple.com/search?media=music&entity=album&limit=15&lang=en_us&country='+country+'&term='+encodeURIComponent(q));
-  return (r.results||[]).filter(a=>a.collectionId).map(a=>({src:'apple',country,id:a.collectionId,title:a.collectionName,artist:a.artistName,
-    year:+(a.releaseDate||'').slice(0,4)||null,genre:a.primaryGenreName||'',thumb:art(a.artworkUrl100,200),cover:art(a.artworkUrl100,600),url:safeUrl(a.collectionViewUrl)}));
+  const r=await jsonp('https://itunes.apple.com/search?media=music&entity=album&limit=200&lang=en_us&country='+country+'&term='+encodeURIComponent(q));
+  return rank(q,(r.results||[]).filter(a=>a.collectionId).map(a=>({src:'apple',kind:kindOf(a.collectionName||''),n:a.trackCount||0,country,id:a.collectionId,title:a.collectionName,artist:a.artistName,
+    year:+(a.releaseDate||'').slice(0,4)||null,genre:a.primaryGenreName||'',thumb:art(a.artworkUrl100,200),cover:art(a.artworkUrl100,600),url:safeUrl(a.collectionViewUrl)})));
 }
 async function brainz(q){
   const c=q.replace(/[+\-&|!(){}\[\]^"~*?:\\\/]/g,' ');
-  const r=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=15&query='+encodeURIComponent(c));
+  const r=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=100&query='+encodeURIComponent(c));
   if(!r.ok)throw new Error(r.status);
-  const seen=new Set();
-  return ((await r.json()).releases||[]).map(a=>({src:'mb',id:a.id,title:a.title,artist:(a['artist-credit']||[]).map(x=>x.name+(x.joinphrase||'')).join(''),
-    year:+(a.date||'').slice(0,4)||null,genre:'',thumb:'https://coverartarchive.org/release/'+a.id+'/front-250',cover:'https://coverartarchive.org/release/'+a.id+'/front-500',url:'https://musicbrainz.org/release/'+a.id}))
-    .filter(a=>{const k=(a.title+a.artist).toLowerCase();return !seen.has(k)&&seen.add(k)});
+  return rank(q,((await r.json()).releases||[]).map(a=>({src:'mb',kind:{Single:'Single',EP:'EP'}[(a['release-group']||{})['primary-type']]||'Album',n:a['track-count']||0,id:a.id,title:a.title,artist:(a['artist-credit']||[]).map(x=>x.name+(x.joinphrase||'')).join(''),
+    year:+(a.date||'').slice(0,4)||null,genre:'',thumb:'https://coverartarchive.org/release/'+a.id+'/front-250',cover:'https://coverartarchive.org/release/'+a.id+'/front-500',url:'https://musicbrainz.org/release/'+a.id})));
 }
 const SOURCES=[['the Brazilian store',q=>apple(q,'BR')],['the US store',q=>apple(q,'US')],['MusicBrainz',brainz]];
 async function tracksFor(a){
@@ -282,7 +296,7 @@ async function run(q,i,auto){
     if(!box())return;
     if(hits.length){
       const nx=SOURCES[i+1];
-      box().innerHTML='<ul class="hits">'+hits.map((a,k)=>`<li><button data-h="${k}"><img src="${esc(a.thumb)}" alt=""><span><b>${esc(a.title)}</b><small>${esc([a.artist,a.year].filter(Boolean).join(', '))}</small></span></button></li>`).join('')+'</ul>'+(nx?`<button class="link" id="more">Not here? Search ${nx[0]}</button>`:'');
+      box().innerHTML='<ul class="hits">'+hits.map((a,k)=>`<li><button data-h="${k}"><img src="${esc(a.thumb)}" alt=""><span><b>${esc(a.title)}</b><small>${esc([a.artist,a.year,a.kind==='Album'?(a.n?a.n+(a.n===1?' track':' tracks'):''):a.kind].filter(Boolean).join(', '))}</small></span></button></li>`).join('')+'</ul>'+(nx?`<button class="link" id="more">Not here? Search ${nx[0]}</button>`:'');
       box().querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>choose(hits[+b.dataset.h]));
       if(nx)$('#more').onclick=()=>run(q,i+1);
       return;
@@ -291,7 +305,7 @@ async function run(q,i,auto){
   if(box())box().innerHTML='<p class="msg">'+(failed>=1&&navigator.onLine===false?"You're offline. Search again when you're connected, or enter the album by hand.":failed?"The search didn't respond. Wait a minute and try again, or enter the album by hand.":'No albums found. Check the spelling, or enter it by hand.')+'</p>';
 }
 function choose(a){
-  sn++;const d=view.day,old=get(d),{thumb,...keep}=a;
+  sn++;const d=view.day,old=get(d),{thumb,kind,n,...keep}=a;
   put(d,{...keep,tracks:[],rating:0,best:null,worst:null,notes:'',addedAt:Date.now()});
   view.mode=null;render();scrollTo(0,0);
   if(old)toast('Album changed.','Undo',()=>{put(d,old);render()});
