@@ -463,6 +463,9 @@ function track(){
   const t=document.elementFromPoint(drag.x,drag.y),o=t&&t.closest('.cal [data-d]'),n=o&&o!==drag.el?o:null;
   if(n!==drag.over){if(drag.over)drag.over.classList.remove('over');if(n)n.classList.add('over');drag.over=n;
     const k=n&&n.dataset.d;drag.g.querySelector('b').textContent=k?(get(k)?'Swap with ':'')+'Jan '+num(k):''}
+  const b=drag.g.querySelector('b');b.style.marginLeft='0';   // keep the label on screen
+  const r=b.getBoundingClientRect(),w=document.documentElement.clientWidth;
+  if(r.width)b.style.marginLeft=(r.left<6?6-r.left:r.right>w-6?w-6-r.right:0)/1.12+'px';
 }
 function endDrag(drop){
   if(!drag)return;const d=drag;drag=null;clearTimeout(d.hold);clearInterval(d.scroll);
