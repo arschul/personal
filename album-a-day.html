@@ -187,6 +187,26 @@ function rank(q,list){
   return list.map((a,i)=>({a,i,s:score(a)})).sort((x,y)=>x.s-y.s||x.i-y.i).map(x=>x.a)
     .filter(a=>{const k=norm(a.title)+'|'+norm(a.artist)+'|'+(a.n||'');return !seen.has(k)&&seen.add(k)}).slice(0,SHOW);
 }
+/* Deezer orders by popularity, so its order is kept; only the release type regroups it. */
+async function deezer(q){
+  const r=await jsonp('https://api.deezer.com/search/album?output=jsonp&limit=100&q='+encodeURIComponent(q));
+  if(r.error)throw new Error(r.error.message);
+  const seen=new Set(),order={Album:0,EP:1,Single:2};
+  return (r.data||[]).map((a,i)=>({i,src:'deezer',kind:{single:'Single',ep:'EP'}[a.record_type]||'Album',n:a.nb_tracks||0,id:a.id,title:a.title,artist:(a.artist||{}).name||'',
+    year:null,genre:'',thumb:safeUrl(a.cover_medium),cover:safeUrl(a.cover_xl||a.cover_big),url:safeUrl(a.link)}))
+    .sort((x,y)=>order[x.kind]-order[y.kind]||x.i-y.i).map(({i,...a})=>a)
+    .filter(a=>{const k=norm(a.title)+'|'+norm(a.artist)+'|'+a.n;return !seen.has(k)&&seen.add(k)}).slice(0,SHOW);
+}
+/* Stores date a remaster by its reissue; MusicBrainz knows when the album first came out. */
+async function firstYear(title,artist){
+  const clean=x=>String(x).replace(/["\\]/g,' ').trim(),t=clean(title.replace(/\s*[(\[][^)\]]*(remaster|deluxe|edition|anniversary|expanded|version|explicit|bonus)[^)\]]*[)\]]/gi,'').replace(/\s+-\s+.*remaster.*$/i,''));
+  const c=new AbortController(),tm=setTimeout(()=>c.abort(),6000);
+  try{
+    const r=await fetch('https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=10&query='+encodeURIComponent('releasegroup:"'+t+'" AND artist:"'+clean(artist)+'"'),{signal:c.signal});
+    const ys=((await r.json())['release-groups']||[]).filter(g=>norm(g.title)===norm(t)&&g['primary-type']!=='Single').map(g=>+(g['first-release-date']||'').slice(0,4)).filter(Boolean);
+    return ys.length?Math.min(...ys):null;
+  }catch(e){return null}finally{clearTimeout(tm)}
+}
 async function apple(q,country){
   const r=await jsonp('https://itunes.apple.com/search?media=music&entity=album&limit=200&lang=en_us&country='+country+'&term='+encodeURIComponent(q));
   return rank(q,(r.results||[]).filter(a=>a.collectionId).map(a=>({src:'apple',kind:kindOf(a.collectionName||''),n:a.trackCount||0,country,id:a.collectionId,title:a.collectionName,artist:a.artistName,
@@ -199,8 +219,15 @@ async function brainz(q){
   return rank(q,((await r.json()).releases||[]).map(a=>({src:'mb',kind:{Single:'Single',EP:'EP'}[(a['release-group']||{})['primary-type']]||'Album',n:a['track-count']||0,id:a.id,title:a.title,artist:(a['artist-credit']||[]).map(x=>x.name+(x.joinphrase||'')).join(''),
     year:+(a.date||'').slice(0,4)||null,genre:'',thumb:'https://coverartarchive.org/release/'+a.id+'/front-250',cover:'https://coverartarchive.org/release/'+a.id+'/front-500',url:'https://musicbrainz.org/release/'+a.id})));
 }
-const SOURCES=[['the Brazilian store',q=>apple(q,'BR')],['the US store',q=>apple(q,'US')],['MusicBrainz',brainz]];
+const SOURCES=[['Deezer',deezer],['Apple Music in Brazil',q=>apple(q,'BR')],['Apple Music in the US',q=>apple(q,'US')],['MusicBrainz',brainz]];
 async function tracksFor(a){
+  if(a.src==='deezer'){
+    const r=await jsonp('https://api.deezer.com/album/'+a.id+'?output=jsonp');
+    if(r.error)throw new Error(r.error.message);
+    a.year=+(r.release_date||'').slice(0,4)||a.year;
+    const g=((r.genres||{}).data||[])[0];if(g)a.genre=g.name;
+    return ((r.tracks||{}).data||[]).map(x=>({t:x.title,ms:(x.duration||0)*1000}));
+  }
   if(a.src==='apple'){
     const r=await jsonp('https://itunes.apple.com/lookup?entity=song&limit=200&lang=en_us&country='+a.country+'&id='+a.id);
     return (r.results||[]).filter(x=>x.wrapperType==='track').sort((x,y)=>(x.discNumber-y.discNumber)||(x.trackNumber-y.trackNumber)).map(x=>({t:x.trackName,ms:x.trackTimeMillis||0}));
@@ -241,19 +268,19 @@ function dayHead(){
 }
 function bindHead(){const go=k=>()=>{view.day=dayIso(num(view.day)+k);view.mode=null;render()};$('#prev').onclick=go(-1);$('#next').onclick=go(1)}
 
+const facts=e=>[e.year,e.genre,e.tracks.length?e.tracks.length+(e.tracks.length===1?' track':' tracks'):'',len(e)?hm(len(e)):''].filter(Boolean).join(', ');
 function renderDay(){
   const e=get(view.day);
   if(view.mode==='form')return renderForm(e);
   if(!e||view.mode==='search')return renderSearch(e);
-  const facts=[e.year,e.genre,e.tracks.length?e.tracks.length+(e.tracks.length===1?' track':' tracks'):'',len(e)?hm(len(e)):''].filter(Boolean).join(', ');
   $('#main').innerHTML=dayHead()+`<article class="album"><div class="side">${img(e,'sleeve')}
-    <h3>${esc(e.title)}</h3><p class="by">${esc(e.artist)}</p><p class="facts">${esc(facts)}</p>
+    <h3>${esc(e.title)}</h3><p class="by">${esc(e.artist)}</p><p class="facts">${esc(facts(e))}</p>
     <div class="stars" id="stars" role="slider" tabindex="0" aria-label="Rating" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${e.rating||0}" aria-valuetext="${starTxt(e.rating)}">${starSvg(e.rating||0)}</div>
     <p class="ratetext" id="rt">${e.rating?starTxt(e.rating):'Rate it after you listen. The day counts once it has a rating.'}</p></div>
     <div><ol class="tracks">${e.tracks.map((t,i)=>`<li><span class="n">${i+1}</span><span class="t">${esc(t.t)}<small>${mmss(t.ms)}</small></span><span><button class="pick best" data-k="best" data-i="${i}" aria-pressed="${e.best===i}" aria-label="Favorite: ${esc(t.t)}">Best</button><button class="pick worst" data-k="worst" data-i="${i}" aria-pressed="${e.worst===i}" aria-label="Worst: ${esc(t.t)}">Worst</button></span></li>`).join('')}</ol>
-    ${e.tracks.length?'':`<p class="msg">No tracklist for this album.</p>${e.src==='apple'||e.src==='mb'?'<button class="link" id="retry">Load tracks again</button>':''}`}
+    ${e.tracks.length?'':`<p class="msg">No tracklist for this album.</p>${e.src!=='hand'?'<button class="link" id="retry">Load tracks again</button>':''}`}
     <div class="notes"><label for="notes">Notes</label><textarea class="field" id="notes" placeholder="What stood out?">${esc(e.notes)}</textarea></div>
-    <div class="links">${safeUrl(e.url)?`<a class="link" style="padding:10px 0" href="${esc(e.url)}" target="_blank" rel="noopener">${e.src==='mb'?'Open in MusicBrainz':'Open in Apple Music'}</a>`:''}<button class="link" id="edit">Edit details</button><button class="link" id="swap">Change album</button><button class="link" id="del">Delete</button></div></div></article>`;
+    <div class="links">${safeUrl(e.url)?`<a class="link" style="padding:10px 0" href="${esc(e.url)}" target="_blank" rel="noopener">Open in ${({mb:'MusicBrainz',deezer:'Deezer'})[e.src]||'Apple Music'}</a>`:''}<button class="link" id="edit">Edit details</button><button class="link" id="swap">Change album</button><button class="link" id="del">Delete</button></div></div></article>`;
   bindHead();
   const d=view.day,upd=p=>put(d,{...get(d),...p});
   const st=$('#stars');
@@ -319,6 +346,8 @@ async function loadTracks(d){
     if(!c||c.id!==a.id)return;
     if(tr.length)put(d,{...c,tracks:tr,year:a.year,genre:a.genre});
     else if(msg)msg.textContent='No tracklist for this album.';
+    if(a.src!=='mb')firstYear(a.title,a.artist).then(y=>{const n=get(d);
+      if(y&&n&&n.id===a.id&&n.year===a.year&&(!n.year||y<n.year)){put(d,{...n,year:y});if(view.tab==='day'&&view.day===d&&!view.mode&&$('.facts'))$('.facts').textContent=facts(get(d))}});
   }catch(x){toast("Couldn't load the tracks.",'Try again',()=>loadTracks(d))}
   if(view.tab==='day'&&view.day===d&&!view.mode){const n=$('#notes'),f=n&&document.activeElement===n,p=f&&n.selectionStart;render();if(f){$('#notes').focus();$('#notes').setSelectionRange(p,p)}}
 }
