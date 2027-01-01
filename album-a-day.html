@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10201c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Album a Day">
+<title>Album a Day</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%2310201c'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23ffc53d'/%3E%3Ccircle cx='16' cy='16' r='2' fill='%2310201c'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#10201c;--raise:#1a2f29;--line:#35504a;--paper:#efe9da;--dim:#a3b5ab;--star:#ffc53d;--worst:#f09a8a;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--paper);font:400 17px/1.45 'Familjen Grotesk',system-ui,sans-serif;min-height:100vh;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;min-height:44px}
+button:disabled{opacity:.3;cursor:default}
+:focus-visible{outline:3px solid var(--star);outline-offset:2px}
+a{color:inherit}
+#glow{position:fixed;inset:-80px;z-index:-1;background-size:cover;background-position:center;filter:blur(70px) saturate(1.3);opacity:.34;pointer-events:none}
+.wrap{max-width:1000px;margin:0 auto;padding:14px 18px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.top h1{font-size:18px;font-weight:700}
+.top a{text-decoration:none;color:var(--dim);font-size:15px;padding:10px 0}
+.sync{font-size:15px;color:var(--dim);text-align:right;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--line)}
+.sync.bad{color:var(--worst)}
+
+.daynav{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.daynav h2{font-size:22px;font-weight:600;text-align:center;line-height:1.2}
+.daynav button{width:48px;font-size:26px;line-height:1}
+
+.sleeve{width:100%;aspect-ratio:1;max-width:460px;margin:0 auto;display:block;object-fit:cover;background:var(--raise)}
+.blank{display:flex;align-items:flex-end;justify-content:flex-start;padding:0 0 0 14px;overflow:hidden;color:var(--bg);background:var(--paper);font-weight:700;font-size:min(74vw,340px);line-height:.82;letter-spacing:-.06em}
+.searching .blank{display:none}
+
+.field{width:100%;background:var(--raise);border:1.5px solid var(--line);padding:13px 14px;border-radius:3px;min-height:50px}
+.field::placeholder{color:var(--dim)}
+.find{max-width:460px;margin:18px auto 0}
+.find label,.form label{display:block;font-weight:600;margin-bottom:7px}
+.msg{color:var(--dim);margin:12px 0}
+.hits{list-style:none;margin-top:8px}
+.hits button{display:flex;gap:14px;align-items:center;width:100%;text-align:left;padding:8px 0;border-bottom:1px solid var(--line)}
+.hits img,.ph{width:62px;height:62px;object-fit:cover;background:var(--raise);flex:none}
+.hits b{display:block;font-weight:600;line-height:1.25}
+.hits small{font-size:15px;color:var(--dim)}
+.links{display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:10px}
+.link{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--dim)}
+
+.album h3{font-size:30px;line-height:1.1;font-weight:700;margin-top:18px;letter-spacing:-.01em;overflow-wrap:anywhere}
+.album .by{font-size:20px;margin-top:4px}
+.album .facts{color:var(--dim);margin-top:4px}
+.stars{display:inline-flex;gap:4px;margin:14px 0 0 -3px;padding:3px;touch-action:pan-y;cursor:pointer;user-select:none;-webkit-user-select:none}
+.stars svg{width:50px;height:50px;display:block;pointer-events:none}
+.ratetext{color:var(--dim);margin-bottom:16px}
+.tracks{list-style:none;border-top:1px solid var(--line)}
+.tracks li{display:grid;grid-template-columns:28px 1fr auto;align-items:center;border-bottom:1px solid var(--line);padding:4px 0}
+.tracks .n{color:var(--dim);font-size:15px;font-variant-numeric:tabular-nums}
+.tracks .t{line-height:1.25;padding:6px 8px 6px 0;overflow-wrap:anywhere}
+.tracks .t small{color:var(--dim);font-size:14px;margin-left:5px;font-variant-numeric:tabular-nums}
+.pick{padding:0 9px;font-size:15px;color:var(--dim);border-radius:3px;min-height:40px}
+.pick[aria-pressed=true]{color:var(--bg);font-weight:700}
+.pick.best[aria-pressed=true]{background:var(--star)}
+.pick.worst[aria-pressed=true]{background:var(--worst)}
+.notes{margin-top:22px}
+.notes label{font-weight:600;display:block;margin-bottom:7px}
+textarea.field{min-height:120px;resize:vertical;display:block}
+
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.cal .wd{color:var(--dim);font-size:14px;text-align:center;padding-bottom:4px}
+.cal button{position:relative;aspect-ratio:1;min-height:0;width:100%;background:var(--raise);overflow:hidden;font-size:clamp(20px,5vw,42px);font-weight:600;color:var(--paper)}
+.cal button.now{box-shadow:inset 0 0 0 3px var(--star)}
+.cal button:disabled{opacity:1;color:#58746b;background:transparent;box-shadow:inset 0 0 0 1px #24403a}
+.cal img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cal .pending img{opacity:.4}
+.tally{font-size:24px;font-weight:600;line-height:1.25;margin:4px 0 18px}
+.tally span{color:var(--dim)}
+
+.recap section{margin-top:34px}
+.recap h3{font-size:21px;font-weight:700;margin-bottom:10px}
+.rank{list-style:none}
+.rank button{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:7px 0}
+.rank img,.rank .ph{width:58px;height:58px}
+.rank li:first-child img,.rank li:first-child .ph{width:128px;height:128px}
+.rank li:first-child b{font-size:23px}
+.rank b{display:block;line-height:1.2;font-weight:600;overflow-wrap:anywhere}
+.rank small{font-size:15px;color:var(--dim)}
+.rank .r{margin-left:auto;color:var(--star);font-weight:700;white-space:nowrap;padding-left:8px}
+.bar{display:grid;grid-template-columns:minmax(90px,150px) 1fr 24px;gap:10px;align-items:center;padding:4px 0}
+.bar i{display:block;height:14px;background:var(--dim)}
+.bar em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+.favs{list-style:none}.favs li{padding:7px 0;border-bottom:1px solid var(--line)}
+.favs small{color:var(--dim);font-size:15px;display:block}
+
+.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{flex:1;max-width:190px;height:60px;color:var(--dim);font-weight:600}
+.tabs button[aria-current=page]{color:var(--paper);box-shadow:inset 0 3px var(--star)}
+
+.solid{background:var(--paper);color:var(--bg);font-weight:700;padding:0 22px;border-radius:3px;min-height:50px}
+.form{max-width:460px;margin:18px auto 0;display:grid;gap:14px}
+.two{display:grid;grid-template-columns:1fr 2fr;gap:12px}
+dialog{margin:auto;background:var(--raise);color:var(--paper);border:1px solid var(--line);padding:22px;width:min(420px,calc(100vw - 32px));border-radius:4px}
+dialog::backdrop{background:#0009}
+dialog h2{font-size:22px;margin-bottom:6px}
+dialog .form{margin-top:14px}
+dialog .field{background:var(--bg)}
+.err{color:var(--worst)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));background:var(--paper);color:var(--bg);padding:4px 8px 4px 16px;display:flex;gap:10px;align-items:center;border-radius:3px;z-index:9;width:max-content;max-width:calc(100vw - 24px)}
+#toast button{font-weight:700;text-decoration:underline;padding:0 8px}
+#toast span{padding:9px 8px 9px 0}
+@media(min-width:820px){
+ .album{display:grid;grid-template-columns:400px 1fr;gap:0 44px;align-items:start}
+ .album .side{position:sticky;top:20px}
+ .album .tracks{margin-top:0}
+ .calwrap{max-width:760px;margin:0 auto}
+}
+</style>
+</head>
+<body>
+<div id="glow"></div>
+<div class="wrap">
+  <header class="top"><a href="index.html">Apps</a><h1>Album a Day</h1><button class="sync" id="sync">Sign in</button></header>
+  <main id="main"></main>
+</div>
+<nav class="tabs" aria-label="Views">
+  <button data-tab="day">Today</button><button data-tab="cal">Calendar</button><button data-tab="recap">Recap</button>
+</nav>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg" aria-labelledby="dlgT"></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+'use strict';
+/* One month, one record per day. Every record carries updatedAt; the newer copy
+   of a day wins on sync. Deleted days stay as tombstones so they can't come back. */
+const MONTH='2027-01', DAYS=31, FIRST=MONTH+'-01', LAST=MONTH+'-'+DAYS;
+const LS='albumaday:'+MONTH, KEY='album_day:';
+const SUPABASE_URL='https://efqwucymzymmrucczthd.supabase.co', SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVmcXd1Y3ltenltbXJ1Y2N6dGhkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM1NTAwNDAsImV4cCI6MjA5OTEyNjA0MH0.jCJmcE18VGZMXlwo-Sw-38xaG7Iq3FpS9LM-FjEF9iU';
+
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date());
+const dayIso=n=>MONTH+'-'+String(n).padStart(2,'0');
+const num=d=>+d.slice(8);
+const toDate=d=>new Date(d+'T12:00:00');
+const openUntil=()=>{const t=today();return t<FIRST?FIRST:t>LAST?LAST:t};   // day 1 can be set up early
+const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
+
+let days={};
+try{days=JSON.parse(localStorage.getItem(LS)||'{}')||{}}catch(e){}
+let view={tab:'day',day:openUntil(),mode:null};
+let shownToday=today();
+
+const get=d=>days[d]&&!days[d].deleted?days[d]:null;
+const done=d=>{const e=get(d);return !!(e&&e.rating)};
+const logged=()=>Object.keys(days).filter(get).sort().map(d=>({date:d,...days[d]}));
+function persist(){try{localStorage.setItem(LS,JSON.stringify(days));return true}catch(e){toast("This device's storage is full or blocked. Sign in so your log is saved online.");return false}}
+function put(d,e){const old=days[d]&&days[d].updatedAt||0;days[d]={...e,updatedAt:Math.max(Date.now(),old+1)};persist();queueSync()}
+
+/* ---------- album search ---------- */
+let jn=0;
+function jsonp(url){return new Promise((ok,no)=>{
+  const cb='aad_cb'+(++jn),s=document.createElement('script');
+  const end=()=>{clearTimeout(t);s.remove();window[cb]=()=>{};};
+  const t=setTimeout(()=>{end();no(new Error('timeout'))},9000);
+  window[cb]=d=>{end();ok(d)};
+  s.onerror=()=>{end();no(new Error('blocked'))};
+  s.src=url+'&callback='+cb;document.head.append(s);
+})}
+const art=(u,n)=>safeUrl(u).replace(/\/\d+x\d+bb\./,'/'+n+'x'+n+'bb.');
+async function apple(q,country){
+  const r=await jsonp('https://itunes.apple.com/search?media=music&entity=album&limit=15&lang=en_us&country='+country+'&term='+encodeURIComponent(q));
+  return (r.results||[]).filter(a=>a.collectionId).map(a=>({src:'apple',country,id:a.collectionId,title:a.collectionName,artist:a.artistName,
+    year:+(a.releaseDate||'').slice(0,4)||null,genre:a.primaryGenreName||'',thumb:art(a.artworkUrl100,200),cover:art(a.artworkUrl100,600),url:safeUrl(a.collectionViewUrl)}));
+}
+async function brainz(q){
+  const c=q.replace(/[+\-&|!(){}\[\]^"~*?:\\\/]/g,' ');
+  const r=await fetch('https://musicbrainz.org/ws/2/release/?fmt=json&limit=15&query='+encodeURIComponent(c));
+  if(!r.ok)throw new Error(r.status);
+  const seen=new Set();
+  return ((await r.json()).releases||[]).map(a=>({src:'mb',id:a.id,title:a.title,artist:(a['artist-credit']||[]).map(x=>x.name+(x.joinphrase||'')).join(''),
+    year:+(a.date||'').slice(0,4)||null,genre:'',thumb:'https://coverartarchive.org/release/'+a.id+'/front-250',cover:'https://coverartarchive.org/release/'+a.id+'/front-500',url:'https://musicbrainz.org/release/'+a.id}))
+    .filter(a=>{const k=(a.title+a.artist).toLowerCase();return !seen.has(k)&&seen.add(k)});
+}
+const SOURCES=[['the Brazilian store',q=>apple(q,'BR')],['the US store',q=>apple(q,'US')],['MusicBrainz',brainz]];
+async function tracksFor(a){
+  if(a.src==='apple'){
+    const r=await jsonp('https://itunes.apple.com/lookup?entity=song&limit=200&lang=en_us&country='+a.country+'&id='+a.id);
+    return (r.results||[]).filter(x=>x.wrapperType==='track').sort((x,y)=>(x.discNumber-y.discNumber)||(x.trackNumber-y.trackNumber)).map(x=>({t:x.trackName,ms:x.trackTimeMillis||0}));
+  }
+  const r=await fetch('https://musicbrainz.org/ws/2/release/'+a.id+'?fmt=json&inc=recordings+release-groups+genres');
+  if(!r.ok)throw new Error(r.status);
+  const j=await r.json(),rg=j['release-group']||{};
+  const y=+(rg['first-release-date']||'').slice(0,4);if(y)a.year=y;
+  const g=[...(rg.genres||[]),...(j.genres||[])].sort((x,y)=>y.count-x.count)[0];if(g)a.genre=g.name[0].toUpperCase()+g.name.slice(1);
+  return (j.media||[]).flatMap(m=>(m.tracks||[]).map(x=>({t:x.title,ms:x.length||0})));
+}
+
+/* ---------- helpers ---------- */
+const mmss=ms=>ms?Math.floor(Math.round(ms/1000)/60)+':'+String(Math.round(ms/1000)%60).padStart(2,'0'):'';
+const len=e=>(e.tracks||[]).reduce((s,t)=>s+(t.ms||0),0);
+const hm=ms=>{const m=Math.round(ms/60000);return m<60?m+' min':Math.floor(m/60)+' h '+(m%60?m%60+' min':'')};
+const img=(e,cls='')=>{const u=safeUrl(e.cover);return u?`<img class="${cls}" src="${esc(u)}" alt="" loading="lazy" data-cover>`:`<div class="ph ${cls}"></div>`};
+const starTxt=r=>r?(r%1?r.toFixed(1):r)+(r===1?' star':' stars'):'Not rated yet';
+const SP='M25 3.5l6.5 13.9 15.2 2-11.1 10.5 2.8 15.1L25 37.6 11.6 45l2.8-15.1L3.3 19.4l15.2-2z';
+function starSvg(r){let h='';for(let i=0;i<5;i++){const f=Math.max(0,Math.min(1,r-i));
+  h+=`<svg viewBox="0 0 50 50" aria-hidden="true"><path d="${SP}" fill="#35504a"/>${f?`<path d="${SP}" fill="#ffc53d"${f<1?' style="clip-path:inset(0 50% 0 0)"':''}/>`:''}</svg>`}return h}
+let tt;
+function toast(m,label,fn){const t=$('#toast');clearTimeout(tt);t.innerHTML='<span>'+esc(m)+'</span>';
+  if(label){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{t.hidden=true;fn()};t.append(b)}
+  t.hidden=false;tt=setTimeout(()=>t.hidden=true,label?8000:4500)}
+document.addEventListener('error',e=>{const i=e.target;if(i.tagName==='IMG'&&!i.dataset.bad){i.dataset.bad=1;i.src='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"%3E%3Cpath fill="%231a2f29" d="M0 0h9v9H0z"/%3E%3Ccircle cx="4.5" cy="4.5" r="3" fill="%2335504a"/%3E%3C/svg%3E'}},true);
+
+/* ---------- views ---------- */
+function render(){
+  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===view.tab;on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
+  const e=view.tab==='day'&&get(view.day),u=e&&safeUrl(e.cover);
+  $('#glow').style.backgroundImage=u?'url("'+u.replace(/["\\\n]/g,'')+'")':'none';
+  ({day:renderDay,cal:renderCal,recap:renderRecap})[view.tab]();
+}
+function dayHead(){
+  const d=view.day,n=toDate(d).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
+  return `<div class="daynav"><button id="prev" aria-label="Previous day" ${d<=FIRST?'disabled':''}>‹</button><h2>${n}</h2><button id="next" aria-label="Next day" ${d>=openUntil()?'disabled':''}>›</button></div>`;
+}
+function bindHead(){const go=k=>()=>{view.day=dayIso(num(view.day)+k);view.mode=null;render()};$('#prev').onclick=go(-1);$('#next').onclick=go(1)}
+
+function renderDay(){
+  const e=get(view.day);
+  if(view.mode==='form')return renderForm(e);
+  if(!e||view.mode==='search')return renderSearch(e);
+  const facts=[e.year,e.genre,e.tracks.length?e.tracks.length+(e.tracks.length===1?' track':' tracks'):'',len(e)?hm(len(e)):''].filter(Boolean).join(', ');
+  $('#main').innerHTML=dayHead()+`<article class="album"><div class="side">${img(e,'sleeve')}
+    <h3>${esc(e.title)}</h3><p class="by">${esc(e.artist)}</p><p class="facts">${esc(facts)}</p>
+    <div class="stars" id="stars" role="slider" tabindex="0" aria-label="Rating" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${e.rating||0}" aria-valuetext="${starTxt(e.rating)}">${starSvg(e.rating||0)}</div>
+    <p class="ratetext" id="rt">${e.rating?starTxt(e.rating):'Rate it after you listen. The day counts once it has a rating.'}</p></div>
+    <div><ol class="tracks">${e.tracks.map((t,i)=>`<li><span class="n">${i+1}</span><span class="t">${esc(t.t)}<small>${mmss(t.ms)}</small></span><span><button class="pick best" data-k="best" data-i="${i}" aria-pressed="${e.best===i}" aria-label="Favorite: ${esc(t.t)}">Best</button><button class="pick worst" data-k="worst" data-i="${i}" aria-pressed="${e.worst===i}" aria-label="Worst: ${esc(t.t)}">Worst</button></span></li>`).join('')}</ol>
+    ${e.tracks.length?'':`<p class="msg">No tracklist for this album.</p>${e.src==='apple'||e.src==='mb'?'<button class="link" id="retry">Load tracks again</button>':''}`}
+    <div class="notes"><label for="notes">Notes</label><textarea class="field" id="notes" placeholder="What stood out?">${esc(e.notes)}</textarea></div>
+    <div class="links">${safeUrl(e.url)?`<a class="link" style="padding:10px 0" href="${esc(e.url)}" target="_blank" rel="noopener">${e.src==='mb'?'Open in MusicBrainz':'Open in Apple Music'}</a>`:''}<button class="link" id="edit">Edit details</button><button class="link" id="swap">Change album</button><button class="link" id="del">Delete</button></div></div></article>`;
+  bindHead();
+  const d=view.day,upd=p=>put(d,{...get(d),...p});
+  const st=$('#stars');
+  const show=r=>{st.innerHTML=starSvg(r);st.setAttribute('aria-valuenow',r);st.setAttribute('aria-valuetext',starTxt(r));$('#rt').textContent=starTxt(r)};
+  const at=ev=>{const b=st.getBoundingClientRect();return Math.max(.5,Math.min(5,Math.ceil((ev.clientX-b.left)/b.width*10)/2))};
+  let drag=null;
+  st.onpointerdown=ev=>{if(ev.button)return;drag={v:at(ev),from:get(d).rating||0,moved:false};try{st.setPointerCapture(ev.pointerId)}catch(x){}show(drag.v)};
+  st.onpointermove=ev=>{if(!drag)return;const v=at(ev);if(v!==drag.v){drag.v=v;drag.moved=true;show(v)}};
+  st.onpointerup=()=>{if(!drag)return;const v=!drag.moved&&drag.v===drag.from?0:drag.v;drag=null;show(v);upd({rating:v})};
+  st.onpointercancel=()=>{drag=null;show(get(d).rating||0)};
+  st.onkeydown=ev=>{const s={ArrowRight:.5,ArrowUp:.5,ArrowLeft:-.5,ArrowDown:-.5,Home:-9,End:9}[ev.key];if(!s)return;ev.preventDefault();const v=Math.max(0,Math.min(5,(get(d).rating||0)+s));show(v);upd({rating:v})};
+  document.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{const k=b.dataset.k,o=k==='best'?'worst':'best',i=+b.dataset.i,c=get(d),p={[k]:c[k]===i?null:i};
+    if(p[k]!==null&&c[o]===i)p[o]=null;upd(p);const n=get(d);
+    document.querySelectorAll('.pick').forEach(x=>x.setAttribute('aria-pressed',n[x.dataset.k]===+x.dataset.i))});
+  $('#notes').oninput=ev=>upd({notes:ev.target.value});
+  $('#edit').onclick=()=>{view.mode='form';render()};
+  $('#swap').onclick=()=>{view.mode='search';render();$('#q').focus()};
+  $('#del').onclick=()=>{const old=get(d);put(d,{deleted:true});render();toast('Album deleted.','Undo',()=>{put(d,old);render()})};
+  if($('#retry'))$('#retry').onclick=()=>loadTracks(d);
+}
+
+let sn=0,st0;
+function renderSearch(e){
+  $('#main').innerHTML=dayHead()+`<div id="sw"><div class="sleeve blank" aria-hidden="true">${num(view.day)}</div>
+   <div class="find"><label for="q">${e?'Replace '+esc(e.title)+' with':today()<FIRST?'Line up your first album':'Which album are you listening to?'}</label>
+   <input class="field" id="q" type="search" placeholder="Artist or album" autocomplete="off" enterkeyhint="search">
+   <div id="res" aria-live="polite"></div><div class="links"><button class="link" id="hand">Enter it by hand</button>${e?'<button class="link" id="keep">Keep the current album</button>':''}</div></div></div>`;
+  bindHead();
+  const q=$('#q');
+  q.oninput=()=>{clearTimeout(st0);sn++;const v=q.value.trim();$('#sw').classList.toggle('searching',!!v);if(v.length<2){$('#res').innerHTML='';return}st0=setTimeout(()=>run(v,0,true),550)};
+  q.onkeydown=ev=>{if(ev.key==='Enter'&&q.value.trim().length>1){clearTimeout(st0);run(q.value.trim(),0,true)}};
+  $('#hand').onclick=()=>{view.mode='hand';renderForm(null)};
+  if($('#keep'))$('#keep').onclick=()=>{view.mode=null;render()};
+}
+async function run(q,i,auto){
+  const my=++sn,box=()=>my===sn?$('#res'):null;let failed=0;
+  for(;i<SOURCES.length;i++){
+    if(!box())return;box().innerHTML='<p class="msg">Searching '+SOURCES[i][0]+'…</p>';
+    let hits=[];try{hits=await SOURCES[i][1](q)}catch(e){failed++}
+    if(!box())return;
+    if(hits.length){
+      const nx=SOURCES[i+1];
+      box().innerHTML='<ul class="hits">'+hits.map((a,k)=>`<li><button data-h="${k}"><img src="${esc(a.thumb)}" alt=""><span><b>${esc(a.title)}</b><small>${esc([a.artist,a.year].filter(Boolean).join(', '))}</small></span></button></li>`).join('')+'</ul>'+(nx?`<button class="link" id="more">Not here? Search ${nx[0]}</button>`:'');
+      box().querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>choose(hits[+b.dataset.h]));
+      if(nx)$('#more').onclick=()=>run(q,i+1);
+      return;
+    }
+  }
+  if(box())box().innerHTML='<p class="msg">'+(failed>=1&&navigator.onLine===false?"You're offline. Search again when you're connected, or enter the album by hand.":failed?"The search didn't respond. Wait a minute and try again, or enter the album by hand.":'No albums found. Check the spelling, or enter it by hand.')+'</p>';
+}
+function choose(a){
+  sn++;const d=view.day,old=get(d),{thumb,...keep}=a;
+  put(d,{...keep,tracks:[],rating:0,best:null,worst:null,notes:'',addedAt:Date.now()});
+  view.mode=null;render();scrollTo(0,0);
+  if(old)toast('Album changed.','Undo',()=>{put(d,old);render()});
+  loadTracks(d);
+}
+async function loadTracks(d){
+  const e=get(d);if(!e)return;const a={...e},msg=view.tab==='day'&&view.day===d&&$('.album .msg');
+  if(msg)msg.textContent='Loading tracks…';
+  try{
+    const tr=await tracksFor(a),c=get(d);
+    if(!c||c.id!==a.id)return;
+    if(tr.length)put(d,{...c,tracks:tr,year:a.year,genre:a.genre});
+    else if(msg)msg.textContent='No tracklist for this album.';
+  }catch(x){toast("Couldn't load the tracks.",'Try again',()=>loadTracks(d))}
+  if(view.tab==='day'&&view.day===d&&!view.mode){const n=$('#notes'),f=n&&document.activeElement===n,p=f&&n.selectionStart;render();if(f){$('#notes').focus();$('#notes').setSelectionRange(p,p)}}
+}
+function renderForm(e){
+  const d=view.day,x=e||{};
+  $('#main').innerHTML=dayHead()+`<form class="form" id="f">
+   <div><label for="f1">Album</label><input class="field" id="f1" required value="${esc(x.title)}"></div>
+   <div><label for="f2">Artist</label><input class="field" id="f2" required value="${esc(x.artist)}"></div>
+   <div class="two"><div><label for="f3">Year</label><input class="field" id="f3" inputmode="numeric" pattern="[0-9]{4}" title="Four digits" value="${esc(x.year)}"></div>
+   <div><label for="f4">Genre</label><input class="field" id="f4" value="${esc(x.genre)}"></div></div>
+   <div><label for="f5">Cover image link (optional)</label><input class="field" id="f5" type="url" placeholder="https://" value="${esc(x.cover)}"></div>
+   <div><label for="f6">Tracks, one per line</label><textarea class="field" id="f6" rows="9">${esc((x.tracks||[]).map(t=>t.t).join('\n'))}</textarea></div>
+   <div class="links"><button class="solid">Save album</button><button type="button" class="link" id="no">Cancel</button></div></form>`;
+  bindHead();
+  $('#no').onclick=()=>{view.mode=null;render()};
+  $('#f').onsubmit=ev=>{ev.preventDefault();
+    const old=x.tracks||[],used=new Set(),tracks=$('#f6').value.split('\n').map(s=>s.trim()).filter(Boolean).map((t,i)=>{
+      let k=old[i]&&old[i].t===t&&!used.has(i)?i:old.findIndex((o,j)=>o.t===t&&!used.has(j));
+      if(k<0&&old.length&&old[i]&&!used.has(i)&&!$('#f6').value.split('\n').map(s=>s.trim()).includes(old[i].t))k=i;
+      if(k>=0)used.add(k);return {t,ms:k>=0?old[k].ms:0,k}});
+    const mv=i=>{if(i==null)return null;const n=tracks.findIndex(t=>t.k===i);return n<0?null:n};
+    const cur=e?get(d)||x:{src:'hand',id:'h'+Date.now(),rating:0,notes:'',addedAt:Date.now()};
+    put(d,{...cur,title:$('#f1').value.trim(),artist:$('#f2').value.trim(),year:+$('#f3').value||null,genre:$('#f4').value.trim(),cover:safeUrl($('#f5').value.trim()),
+      best:mv(cur.best),worst:mv(cur.worst),tracks:tracks.map(({t,ms})=>({t,ms}))});
+    view.mode=null;render();scrollTo(0,0)};
+}
+
+function stats(){
+  let n=0;for(let i=1;i<=DAYS;i++)if(done(dayIso(i)))n++;
+  const t=today();let k=t>LAST?DAYS:t<FIRST?1:num(t);
+  if(!done(dayIso(k)))k--;
+  let s=0;while(k>0&&done(dayIso(k))){s++;k--}
+  return {n,s};
+}
+function renderCal(){
+  const {n,s}=stats(),lim=openUntil(),lead=toDate(FIRST).getDay();
+  let h=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(w=>`<div class="wd">${w}</div>`).join('')+'<div></div>'.repeat(lead);
+  for(let i=1;i<=DAYS;i++){const d=dayIso(i),e=get(d);
+    h+=`<button data-d="${d}" class="${d===today()?'now ':''}${e&&!e.rating?'pending':''}" ${d>lim&&!e?'disabled':''} aria-label="January ${i}${e?': '+esc(e.title)+' by '+esc(e.artist)+', '+starTxt(e.rating):''}">${i}${e&&safeUrl(e.cover)?img(e):''}</button>`}
+  $('#main').innerHTML=`<div class="calwrap"><p class="tally">${n} of ${DAYS} albums<br><span>${s?s+(s===1?' day':' days')+' in a row':'No streak yet'}</span></p><div class="cal">${h}</div></div>`;
+  document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{view={tab:'day',day:b.dataset.d,mode:null};render();scrollTo(0,0)});
+}
+function count(list,f){const m=new Map();list.forEach(e=>{const k=f(e);if(k)m.set(k,(m.get(k)||0)+1)});return [...m]}
+function bars(a){const mx=Math.max(...a.map(x=>x[1]));return a.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${v/mx*100}%"></i><em>${v}</em></div>`).join('')}
+function renderRecap(){
+  const all=logged().filter(e=>e.rating),tools=`<section><h3>Backup</h3><div class="links"><button class="link" id="exp">Export my log</button><button class="link" id="imp">Restore from a file</button><input type="file" id="file" accept=".json,application/json" hidden></div></section>`;
+  if(!all.length)$('#main').innerHTML='<div class="recap"><p class="tally">Nothing rated yet<br><span>Rate your first album and the recap starts here.</span></p>'+tools+'</div>';
+  else{
+    const rk=[...all].sort((a,b)=>b.rating-a.rating||(a.date<b.date?-1:1)),avg=all.reduce((s,e)=>s+e.rating,0)/all.length,ms=all.reduce((s,e)=>s+len(e),0);
+    const g=count(all,e=>e.genre).sort((a,b)=>b[1]-a[1]).slice(0,8),dc=count(all,e=>e.year?Math.floor(e.year/10)*10+'s':'').sort((a,b)=>a[0]<b[0]?-1:1),fv=all.filter(e=>e.best!=null&&e.tracks[e.best]);
+    $('#main').innerHTML=`<div class="recap"><p class="tally">${all.length} ${all.length===1?'album':'albums'}${ms?', '+hm(ms):''}<br><span>${avg.toFixed(1)} stars on average</span></p>
+    <section><h3>Ranking</h3><ol class="rank">${rk.map(e=>`<li><button data-d="${e.date}">${img(e)}<span><b>${esc(e.title)}</b><small>${esc(e.artist)}</small></span><span class="r" aria-label="${starTxt(e.rating)}">${e.rating%1?e.rating.toFixed(1):e.rating} ★</span></button></li>`).join('')}</ol></section>
+    ${g.length?`<section><h3>Genres</h3>${bars(g)}</section>`:''}${dc.length?`<section><h3>Decades</h3>${bars(dc)}</section>`:''}
+    ${fv.length?`<section><h3>Favorite tracks</h3><ul class="favs">${fv.map(e=>`<li>${esc(e.tracks[e.best].t)}<small>${esc(e.artist)}</small></li>`).join('')}</ul></section>`:''}${tools}</div>`;
+    document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{view={tab:'day',day:b.dataset.d,mode:null};render();scrollTo(0,0)});
+  }
+  $('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'album-a-day',month:MONTH,days},null,1)],{type:'application/json'}));a.download='album-a-day-'+MONTH+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)};
+  $('#imp').onclick=()=>$('#file').click();
+  $('#file').onchange=async ev=>{try{
+    const j=JSON.parse(await ev.target.files[0].text());if(j.app!=='album-a-day'||!j.days)throw 0;let n=0;
+    for(const [d,e] of Object.entries(j.days))if(valid(d,e)&&!e.deleted&&!get(d)){put(d,clean(e));n++}
+    render();toast(n?n+(n===1?' day':' days')+' restored.':'Every day in that file is already filled in here.')}catch(x){toast("That file isn't an Album a Day backup.")}};
+}
+
+/* ---------- sync ---------- */
+const valid=(d,e)=>/^\d{4}-\d\d-\d\d$/.test(d)&&d>=FIRST&&d<=LAST&&e&&typeof e==='object'&&(e.deleted||typeof e.title==='string');
+const clean=e=>e.deleted?{deleted:true,updatedAt:+e.updatedAt||1}:{...e,tracks:(Array.isArray(e.tracks)?e.tracks:[]).map(t=>({t:String(t&&t.t||''),ms:+(t&&t.ms)||0})),rating:+e.rating||0,updatedAt:+e.updatedAt||1};
+for(const d of Object.keys(days))valid(d,days[d])?days[d]=clean(days[d]):delete days[d];
+let sb=null,user=null,busy=false,again=false,timer,state='';
+try{if(window.supabase)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}catch(e){}
+function label(s){state=s;const b=$('#sync');b.textContent={out:'Sign in',busy:'Saving…',ok:'Synced',off:'Offline',err:'Not synced'}[s];b.classList.toggle('bad',s==='err')}
+function queueSync(){if(!user)return;label('busy');clearTimeout(timer);timer=setTimeout(syncNow,900)}
+async function syncNow(){
+  if(!sb||!user)return;if(busy){again=true;return}
+  if(navigator.onLine===false){label('off');return}
+  busy=true;clearTimeout(timer);label('busy');const uid=user.id;
+  try{
+    const {data,error}=await sb.from('dashboard_data').select('key, value').eq('user_id',uid).gte('key',KEY+FIRST).lte('key',KEY+LAST);
+    if(error)throw error;
+    const far={};let changed=false;
+    (data||[]).forEach(r=>{const d=r.key.slice(KEY.length);if(!valid(d,r.value))return;const e=far[d]=clean(r.value);
+      if(!days[d]||e.updatedAt>days[d].updatedAt){days[d]=e;changed=changed||d}});
+    if(changed){persist();softRender()}
+    const up=Object.keys(days).filter(d=>!far[d]||days[d].updatedAt>far[d].updatedAt).map(d=>({user_id:uid,key:KEY+d,value:days[d],updated_at:new Date().toISOString()}));
+    if(up.length){const {error:e2}=await sb.from('dashboard_data').upsert(up,{onConflict:'user_id,key'});if(e2)throw e2}
+    label('ok');
+  }catch(e){console.warn('Sync failed',e);label(navigator.onLine===false?'off':'err')}
+  busy=false;if(again){again=false;syncNow()}
+}
+function softRender(){ // never pull the page out from under someone typing
+  const a=document.activeElement;if(view.mode||a&&(a.id==='q'||a.id==='notes'))return;render()}
+function dialog(){
+  const D=$('#dlg');
+  if(!sb)return toast("Sync couldn't load. Reload the page to try again. Your log is saved on this device.");
+  if(user){
+    D.innerHTML=`<h2 id="dlgT">Sync</h2><p>${{ok:'Everything is saved to your account.',off:"You're offline. Changes are on this device and will sync later.",err:"The last sync didn't go through. Changes are safe on this device."}[state]||'Saving…'}</p><p class="msg">${esc(user.email)}</p><p class="msg">This login is shared with Chore Quest, so signing out here signs you out there too.</p><div class="links"><button class="solid" id="a">Sync now</button><button class="link" id="b">Sign out</button><button class="link" id="c">Close</button></div>`;
+    $('#a').onclick=()=>{D.close();syncNow()};
+    $('#b').onclick=async()=>{D.close();await sb.auth.signOut({scope:'local'});user=null;label('out')};
+  }else{
+    D.innerHTML=`<h2 id="dlgT">Sign in to sync</h2><p>Use your Chore Quest login. Until you sign in, your log stays on this device only.</p><form class="form" id="lf"><div><label for="em">Email</label><input class="field" id="em" type="email" autocomplete="username" required></div><div><label for="pw">Password</label><input class="field" id="pw" type="password" autocomplete="current-password" required></div><p class="err" id="er" role="alert" hidden></p><div class="links"><button class="solid" id="go">Sign in</button><button type="button" class="link" id="c">Cancel</button></div></form>`;
+    $('#lf').onsubmit=async ev=>{ev.preventDefault();const g=$('#go');g.disabled=true;let m='';
+      try{const {data,error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});if(error)m=error.message;else user=data.user}catch(x){m="Couldn't reach the server. Check your connection."}
+      g.disabled=false;if(m){$('#er').textContent=m;$('#er').hidden=false;return}D.close();D.innerHTML='';syncNow()};
+  }
+  $('#c').onclick=()=>D.close();D.showModal();
+}
+$('#sync').onclick=dialog;
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{view={tab:b.dataset.tab,day:openUntil(),mode:null};render();scrollTo(0,0)});
+function wake(){const t=today();if(t!==shownToday){const was=shownToday<FIRST?FIRST:shownToday;shownToday=t;if(view.day===was&&!view.mode)view.day=openUntil();softRender()}syncNow()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake();else if(user&&state==='busy')syncNow()});
+addEventListener('online',syncNow);addEventListener('offline',()=>user&&label('off'));
+addEventListener('storage',e=>{if(e.key===LS&&e.newValue){try{days=JSON.parse(e.newValue);softRender()}catch(x){}}});
+render();
+(async()=>{if(!sb)return;try{const {data}=await sb.auth.getSession();if(data&&data.session){user=data.session.user;syncNow()}}catch(e){}})();
+</script>
+</body>
+</html>
