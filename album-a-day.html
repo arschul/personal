@@ -72,9 +72,14 @@ textarea.field{min-height:120px;resize:vertical;display:block}
 .cal .wd{color:var(--dim);font-size:14px;text-align:center;padding-bottom:4px}
 .cal button{position:relative;aspect-ratio:1;min-height:0;width:100%;background:var(--raise);overflow:hidden;font-size:clamp(20px,5vw,42px);font-weight:600;color:var(--paper)}
 .cal button.now{box-shadow:inset 0 0 0 3px var(--star)}
-.cal button:disabled{opacity:1;color:#58746b;background:transparent;box-shadow:inset 0 0 0 1px #24403a}
+.cal button.future{color:#8aa399;background:transparent;box-shadow:inset 0 0 0 1px #24403a}
+.cal button.bare{background:var(--paper);color:var(--bg)}
+.cal button.bare.pending{background:#8f9a8c}
+.cal .bare.pending span{color:var(--bg);text-shadow:none}
 .cal img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.cal .pending img{opacity:.4}
+.cal .pending img{opacity:.5}
+.cal .pending span{position:relative;z-index:1;color:var(--paper);text-shadow:0 1px 6px #000,0 0 2px #000}
+.planned{margin-top:14px}
 .tally{font-size:24px;font-weight:600;line-height:1.25;margin:4px 0 18px}
 .tally span{color:var(--dim)}
 
@@ -146,7 +151,9 @@ const today=()=>iso(new Date());
 const dayIso=n=>MONTH+'-'+String(n).padStart(2,'0');
 const num=d=>+d.slice(8);
 const toDate=d=>new Date(d+'T12:00:00');
-const openUntil=()=>{const t=today();return t<FIRST?FIRST:t>LAST?LAST:t};   // day 1 can be set up early
+const openUntil=()=>{const t=today();return t<FIRST?FIRST:t>LAST?LAST:t};   // the day shown first; any day can be planned
+const future=d=>d>today();
+const nice=d=>toDate(d).toLocaleDateString('en-US',{month:'long',day:'numeric'});
 const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
 
 let days={};
@@ -271,14 +278,14 @@ document.addEventListener('error',e=>{const i=e.target;if(i.tagName==='IMG'&&!i.
 
 /* ---------- views ---------- */
 function render(){
-  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===view.tab;on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
+  document.querySelectorAll('[data-tab]').forEach(b=>{const on=b.dataset.tab===(view.tab==='day'&&view.day!==openUntil()?'cal':view.tab);on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
   const e=view.tab==='day'&&get(view.day),u=e&&safeUrl(e.cover);
   $('#glow').style.backgroundImage=u?'url("'+u.replace(/["\\\n]/g,'')+'")':'none';
   ({day:renderDay,cal:renderCal,recap:renderRecap})[view.tab]();
 }
 function dayHead(){
   const d=view.day,n=toDate(d).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
-  return `<div class="daynav"><button id="prev" aria-label="Previous day" ${d<=FIRST?'disabled':''}>‹</button><h2>${n}</h2><button id="next" aria-label="Next day" ${d>=openUntil()?'disabled':''}>›</button></div>`;
+  return `<div class="daynav"><button id="prev" aria-label="Previous day" ${d<=FIRST?'disabled':''}>‹</button><h2>${n}</h2><button id="next" aria-label="Next day" ${d>=LAST?'disabled':''}>›</button></div>`;
 }
 function bindHead(){const go=k=>()=>{view.day=dayIso(num(view.day)+k);view.mode=null;render()};$('#prev').onclick=go(-1);$('#next').onclick=go(1)}
 
@@ -289,16 +296,16 @@ function renderDay(){
   if(!e||view.mode==='search')return renderSearch(e);
   $('#main').innerHTML=dayHead()+`<article class="album"><div class="side">${img(e,'sleeve')}
     <h3>${esc(e.title)}</h3><p class="by">${esc(e.artist)}</p><p class="facts">${esc(facts(e))}</p>
-    <div class="stars" id="stars" role="slider" tabindex="0" aria-label="Rating" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${e.rating||0}" aria-valuetext="${starTxt(e.rating)}">${starSvg(e.rating||0)}</div>
-    <p class="ratetext" id="rt">${e.rating?starTxt(e.rating):'Rate it after you listen. The day counts once it has a rating.'}</p></div>
-    <div><ol class="tracks">${e.tracks.map((t,i)=>`<li><span class="n">${i+1}</span><span class="t">${esc(t.t)}<small>${mmss(t.ms)}</small></span><span><button class="pick best" data-k="best" data-i="${i}" aria-pressed="${e.best===i}" aria-label="Favorite: ${esc(t.t)}">Best</button><button class="pick worst" data-k="worst" data-i="${i}" aria-pressed="${e.worst===i}" aria-label="Worst: ${esc(t.t)}">Worst</button></span></li>`).join('')}</ol>
+    ${future(view.day)?`<p class="ratetext planned">Planned. You can rate it on ${nice(view.day)}.</p>`:`<div class="stars" id="stars" role="slider" tabindex="0" aria-label="Rating" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${e.rating||0}" aria-valuetext="${starTxt(e.rating)}">${starSvg(e.rating||0)}</div>
+    <p class="ratetext" id="rt">${e.rating?starTxt(e.rating):'Rate it after you listen. The day counts once it has a rating.'}</p>`}</div>
+    <div><ol class="tracks">${e.tracks.map((t,i)=>`<li><span class="n">${i+1}</span><span class="t">${esc(t.t)}<small>${mmss(t.ms)}</small></span><span>${future(view.day)?'':`<button class="pick best" data-k="best" data-i="${i}" aria-pressed="${e.best===i}" aria-label="Favorite: ${esc(t.t)}">Best</button><button class="pick worst" data-k="worst" data-i="${i}" aria-pressed="${e.worst===i}" aria-label="Worst: ${esc(t.t)}">Worst</button>`}</span></li>`).join('')}</ol>
     ${e.tracks.length?'':`<p class="msg">No tracklist for this album.</p>${e.src!=='hand'?'<button class="link" id="retry">Load tracks again</button>':''}`}
     <div class="notes"><label for="notes">Notes</label><textarea class="field" id="notes" placeholder="What stood out?">${esc(e.notes)}</textarea></div>
     <div class="links">${safeUrl(e.url)?`<a class="link" style="padding:10px 0" href="${esc(e.url)}" target="_blank" rel="noopener">Open in ${({mb:'MusicBrainz',deezer:'Deezer'})[e.src]||'Apple Music'}</a>`:''}<button class="link" id="edit">Edit details</button><button class="link" id="swap">Change album</button><button class="link" id="del">Delete</button></div></div></article>`;
   bindHead();
   if(e.tracks.length)fixYear(view.day);
   const d=view.day,upd=p=>put(d,{...get(d),...p});
-  const st=$('#stars');
+  const st=$('#stars');if(st){
   const show=r=>{st.innerHTML=starSvg(r);st.setAttribute('aria-valuenow',r);st.setAttribute('aria-valuetext',starTxt(r));$('#rt').textContent=starTxt(r)};
   const at=ev=>{const b=st.getBoundingClientRect();return Math.max(.5,Math.min(5,Math.ceil((ev.clientX-b.left)/b.width*10)/2))};
   let drag=null;
@@ -306,7 +313,7 @@ function renderDay(){
   st.onpointermove=ev=>{if(!drag)return;const v=at(ev);if(v!==drag.v){drag.v=v;drag.moved=true;show(v)}};
   st.onpointerup=()=>{if(!drag)return;const v=!drag.moved&&drag.v===drag.from?0:drag.v;drag=null;show(v);upd({rating:v})};
   st.onpointercancel=()=>{drag=null;show(get(d).rating||0)};
-  st.onkeydown=ev=>{const s={ArrowRight:.5,ArrowUp:.5,ArrowLeft:-.5,ArrowDown:-.5,Home:-9,End:9}[ev.key];if(!s)return;ev.preventDefault();const v=Math.max(0,Math.min(5,(get(d).rating||0)+s));show(v);upd({rating:v})};
+  st.onkeydown=ev=>{const s={ArrowRight:.5,ArrowUp:.5,ArrowLeft:-.5,ArrowDown:-.5,Home:-9,End:9}[ev.key];if(!s)return;ev.preventDefault();const v=Math.max(0,Math.min(5,(get(d).rating||0)+s));show(v);upd({rating:v})}}
   document.querySelectorAll('.pick').forEach(b=>b.onclick=()=>{const k=b.dataset.k,o=k==='best'?'worst':'best',i=+b.dataset.i,c=get(d),p={[k]:c[k]===i?null:i};
     if(p[k]!==null&&c[o]===i)p[o]=null;upd(p);const n=get(d);
     document.querySelectorAll('.pick').forEach(x=>x.setAttribute('aria-pressed',n[x.dataset.k]===+x.dataset.i))});
@@ -320,7 +327,7 @@ function renderDay(){
 let sn=0,st0;
 function renderSearch(e){
   $('#main').innerHTML=dayHead()+`<div id="sw"><div class="sleeve blank" aria-hidden="true">${num(view.day)}</div>
-   <div class="find"><label for="q">${e?'Replace '+esc(e.title)+' with':today()<FIRST?'Line up your first album':'Which album are you listening to?'}</label>
+   <div class="find"><label for="q">${e?'Replace '+esc(e.title)+' with':future(view.day)?'Which album for '+nice(view.day)+'?':'Which album are you listening to?'}</label>
    <input class="field" id="q" type="search" placeholder="Artist or album" autocomplete="off" enterkeyhint="search">
    <div id="res" aria-live="polite"></div><div class="links"><button class="link" id="hand">Enter it by hand</button>${e?'<button class="link" id="keep">Keep the current album</button>':''}</div></div></div>`;
   bindHead();
@@ -350,6 +357,8 @@ function choose(a){
   sn++;const d=view.day,old=get(d),{thumb,kind,n,...keep}=a;
   put(d,{...keep,tracks:[],rating:0,best:null,worst:null,notes:'',addedAt:Date.now()});
   view.mode=null;render();scrollTo(0,0);
+  const cal=()=>{view={tab:'cal',day:d,mode:null};render();scrollTo(0,0)};
+  if(!old&&future(d))toast('Planned for '+nice(d)+'.','Back to calendar',cal);
   if(old)toast('Album changed.','Undo',()=>{put(d,old);render()});
   loadTracks(d);
 }
@@ -397,11 +406,11 @@ function stats(){
   return {n,s};
 }
 function renderCal(){
-  const {n,s}=stats(),lim=openUntil(),lead=toDate(FIRST).getDay();
+  const {n,s}=stats(),plan=logged().filter(e=>future(e.date)).length,lead=toDate(FIRST).getDay();
   let h=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(w=>`<div class="wd">${w}</div>`).join('')+'<div></div>'.repeat(lead);
   for(let i=1;i<=DAYS;i++){const d=dayIso(i),e=get(d);
-    h+=`<button data-d="${d}" class="${d===today()?'now ':''}${e&&!e.rating?'pending':''}" ${d>lim&&!e?'disabled':''} aria-label="January ${i}${e?': '+esc(e.title)+' by '+esc(e.artist)+', '+starTxt(e.rating):''}">${i}${e&&safeUrl(e.cover)?img(e):''}</button>`}
-  $('#main').innerHTML=`<div class="calwrap"><p class="tally">${n} of ${DAYS} albums<br><span>${s?s+(s===1?' day':' days')+' in a row':'No streak yet'}</span></p><div class="cal">${h}</div></div>`;
+    h+=`<button data-d="${d}" class="${d===today()?'now ':''}${future(d)?'future ':''}${e&&!e.rating?'pending ':''}${e&&!safeUrl(e.cover)?'bare':''}" aria-label="January ${i}${e?': '+esc(e.title)+' by '+esc(e.artist)+', '+(future(d)?'planned':starTxt(e.rating)):future(d)?': plan an album':': add an album'}"><span>${i}</span>${e&&safeUrl(e.cover)?img(e):''}</button>`}
+  $('#main').innerHTML=`<div class="calwrap"><p class="tally">${n} of ${DAYS} albums<br><span>${s?s+(s===1?' day':' days')+' in a row':'No streak yet'}${plan?', '+plan+' planned':''}</span></p><div class="cal">${h}</div></div>`;
   document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{view={tab:'day',day:b.dataset.d,mode:null};render();scrollTo(0,0)});
 }
 function count(list,f){const m=new Map();list.forEach(e=>{const k=f(e);if(k)m.set(k,(m.get(k)||0)+1)});return [...m]}
